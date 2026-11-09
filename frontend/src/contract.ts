@@ -8,7 +8,7 @@ import {
 
 // Deployed FundChain contract address
 export const CONTRACT_ADDRESS =
-  "0x5fbdb2315678afecb367f032d93f642f64180aa3" as const;
+  "0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0" as const;
 
 // Local Hardhat blockchain
 export const CHAIN: Chain = {
@@ -97,14 +97,11 @@ export const CONTRACT_ABI = [
     outputs: [
       { name: "description", type: "string" },
       { name: "amount", type: "uint256" },
-      { name: "proof", type: "string" },
-      { name: "votesFor", type: "uint256" },
-      { name: "votesAgainst", type: "uint256" },
+      { name: "evidenceUrl", type: "string" },
+      { name: "evidenceHash", type: "bytes32" },
       { name: "approved", type: "bool" },
       { name: "released", type: "bool" },
       { name: "exists", type: "bool" },
-      { name: "votingDeadline", type: "uint256" },
-      { name: "votingFinalized", type: "bool" },
     ],
   },
   {
@@ -120,49 +117,26 @@ export const CONTRACT_ABI = [
   },
   {
     type: "function",
-    name: "submitMilestoneProof",
+    name: "submitProofAndRelease",
     stateMutability: "nonpayable",
     inputs: [
       { name: "_campaignId", type: "uint256" },
       { name: "_milestoneId", type: "uint256" },
-      { name: "_proof", type: "string" },
+      { name: "_evidenceUrl", type: "string" },
+      { name: "_evidenceHash", type: "bytes32" },
+      { name: "_signature", type: "bytes" },
     ],
     outputs: [],
   },
   {
     type: "function",
-    name: "voteOnMilestone",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "_campaignId", type: "uint256" },
-      { name: "_milestoneId", type: "uint256" },
-      { name: "_approve", type: "bool" },
-    ],
-    outputs: [],
-  },
-  {
-    type: "function",
-    name: "finalizeMilestoneVoting",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "_campaignId", type: "uint256" },
-      { name: "_milestoneId", type: "uint256" },
-    ],
-    outputs: [],
-  },
-  {
-    type: "function",
-    name: "releaseMilestoneFunds",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "_campaignId", type: "uint256" },
-      { name: "_milestoneId", type: "uint256" },
-    ],
-    outputs: [],
+    name: "oracleAddress",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
   },
 ] as const;
 
-// Public client for reading blockchain data
 // Public client for reading blockchain data
 export const publicClient = createPublicClient({
   chain: CHAIN,

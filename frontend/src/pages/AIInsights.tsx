@@ -43,6 +43,11 @@ function AIInsights({ campaigns }: AIInsightsProps) {
       const progress = goal > 0 ? (raised / goal) * 100 : 0;
       const daysLeft = Math.max(0, Math.ceil((Number(selectedCampaign.deadline) - Date.now() / 1000) / 86400));
 
+      // Safety check to prevent NaN
+      if (isNaN(goal) || isNaN(raised) || isNaN(progress)) {
+        throw new Error("Invalid campaign data.");
+      }
+
       // 1. Fetch Milestones to calculate Trust
       const count = await publicClient.readContract({
         address: CONTRACT_ADDRESS,
@@ -61,11 +66,11 @@ function AIInsights({ campaigns }: AIInsightsProps) {
           functionName: "milestones",
           args: [BigInt(selectedCampaign.id), i],
         });
-        // m[5] is the 'approved' boolean
-        if (m[5]) approvedCount++;
+        // In the new contract, index 4 is 'approved'
+        if (m[4]) approvedCount++;
       }
 
-      // 2. Check if the Creator contributed (Skin in the game)
+      // 2. Check if the Creator contributed
       const creatorContribution = await publicClient.readContract({
         address: CONTRACT_ADDRESS,
         abi: CONTRACT_ABI,
@@ -74,30 +79,34 @@ function AIInsights({ campaigns }: AIInsightsProps) {
       });
       const creatorContributed = creatorContribution > 0n ? 1 : 0;
 
-      // 3. Send ALL data to Python AI
-      const response = await fetch("http://localhost:8000/predict", {
+      // 3. Send data to Python AI (Model A: Success Prediction)
+      // 🔥 FIX: The endpoint is /predict_success, not /predict
+      const response = await fetch("http://localhost:8000/predict_success", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           progress: progress,
           days_left: daysLeft,
           backers: backers,
-          goal: goal,
-          approved_milestones: approvedCount,
-          total_milestones: totalMilestones,
-          creator_contributed: creatorContributed
+          goal: goal
         })
       });
       
       const mlResult = await response.json();
+      
+      // Calculate the trust score manually for the UI display
+      let calculatedTrust = 0;
+      if (totalMilestones > 0) {
+        calculatedTrust = Math.round((approvedCount / totalMilestones) * 100);
+      }
+      
       const score = Math.round(mlResult.probability);
-      const trustScore = mlResult.trust_score;
 
       // 4. Generate Advice based on Trust + Money
       const advice: string[] = [];
 
-      if (trustScore === 100 && score > 60) {
-        advice.push("🌟 The AI highly trusts this campaign. Milestones are approved, and funding is strong.");
+      if (calculatedTrust === 100 && score > 60) {
+        advice.push("🌟 The AI highly trusts this campaign. All milestones are approved, and funding is strong.");
       } else if (creatorContributed === 1) {
         advice.push("🤝 The creator has contributed their own funds. This shows strong commitment.");
       } else if (totalMilestones > 0 && approvedCount === 0) {
@@ -115,7 +124,7 @@ function AIInsights({ campaigns }: AIInsightsProps) {
 
       setResult({
         score,
-        trustScore,
+        trustScore: calculatedTrust,
         status: score > 70 ? "High" : score > 40 ? "Moderate" : "Low",
         advice,
       });

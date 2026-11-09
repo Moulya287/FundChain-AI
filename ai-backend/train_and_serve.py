@@ -5,82 +5,140 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import joblib
+import hashlib
+from eth_account import Account
+from eth_account.messages import encode_defunct
+from web3 import Web3
 
-# 1. Generate SYNTHETIC data with Trust & Milestone metrics
+# ==========================================
+# 1. TRAIN THE TWO AI MODELS
+# ==========================================
+print("Training AI Models...")
+
+# Model 1: Success Prediction (Existing logic)
 np.random.seed(42)
-data = []
-labels = []
-
-for _ in range(5000):
-    # Features: [progress %, days_left, backers, goal_eth, milestones_approved, total_milestones, creator_contributed]
+data_success = []
+labels_success = []
+for _ in range(2000):
     progress = np.random.uniform(0, 100)
     days_left = np.random.randint(0, 30)
-    backers = np.random.randint(0, 100)
+    backers = np.random.randint(1, 50)
     goal = np.random.uniform(0.5, 10.0)
-    total_milestones = np.random.randint(1, 6) # 1 to 5 milestones
-    approved_milestones = np.random.randint(0, total_milestones + 1)
-    creator_contributed = np.random.choice([0, 1]) # 0 = No, 1 = Yes
-    
-    # AI Logic for success (Trust is key!)
-    # If they have lots of money but NO approved milestones, they might be a scam.
-    # If they have milestones approved and the creator put money in, they are highly trusted.
-    score = (progress * 0.3) + (backers * 0.2) + (approved_milestones * 15) + (creator_contributed * 20)
-    
-    if score > 60:
-        label = 1 # Success
-    else:
-        label = 0 # Failure
-        
-    data.append([progress, days_left, backers, goal, approved_milestones, total_milestones, creator_contributed])
-    labels.append(label)
+    label = 1 if (progress > 50 and backers > 5) else 0
+    data_success.append([progress, days_left, backers, goal])
+    labels_success.append(label)
 
-# 2. Train the Random Forest
-X = pd.DataFrame(data, columns=['progress', 'days_left', 'backers', 'goal', 'approved_milestones', 'total_milestones', 'creator_contributed'])
-y = pd.Series(labels)
-model = RandomForestClassifier(n_estimators=100, max_depth=12, random_state=42)
-model.fit(X, y)
+X_success = pd.DataFrame(data_success, columns=['progress', 'days_left', 'backers', 'goal'])
+y_success = pd.Series(labels_success)
+model_success = RandomForestClassifier(n_estimators=50, max_depth=8, random_state=42)
+model_success.fit(X_success, y_success)
+joblib.dump(model_success, 'success_model.joblib')
 
-joblib.dump(model, 'fundchain_model.joblib')
-print("Upgraded AI Model trained and saved!")
+# Model 2: Oracle Trust Model (New logic)
+data_oracle = []
+labels_oracle = []
+for _ in range(2000):
+    milestone_num = np.random.randint(1, 5)
+    days_taken = np.random.randint(1, 30)
+    prev_trust = np.random.uniform(0, 100)
+    score = 100 - (days_taken * 2) + (prev_trust * 0.5)
+    label = 1 if score > 50 else 0
+    data_oracle.append([milestone_num, days_taken, prev_trust])
+    labels_oracle.append(label)
 
-# 3. Create FastAPI App
+X_oracle = pd.DataFrame(data_oracle, columns=['milestone_num', 'days_taken', 'prev_trust'])
+y_oracle = pd.Series(labels_oracle)
+model_oracle = RandomForestClassifier(n_estimators=50, max_depth=6, random_state=42)
+model_oracle.fit(X_oracle, y_oracle)
+joblib.dump(model_oracle, 'oracle_model.joblib')
+
+print("Both models trained and saved!")
+
+# ==========================================
+# 2. SET UP FASTAPI & ORACLE KEYS
+# ==========================================
 app = FastAPI()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+# 🔥 CRYPTOGRAPHY: Hardhat Account #5 Private Key
+ORACLE_PRIVATE_KEY = "0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba"
+oracle_account = Account.from_key(ORACLE_PRIVATE_KEY)
+ORACLE_ADDRESS = oracle_account.address
 
 class CampaignData(BaseModel):
     progress: float
     days_left: int
     backers: int
     goal: float
-    approved_milestones: int
-    total_milestones: int
-    creator_contributed: int
 
-@app.post("/predict")
-def predict(data: CampaignData):
-    model = joblib.load('fundchain_model.joblib')
+class OracleRequest(BaseModel):
+    campaign_id: int
+    milestone_id: int
+    evidence_url: str
+    prev_trust_score: float = 50.0
+
+# ==========================================
+# 3. API ENDPOINTS
+# ==========================================
+
+@app.post("/predict_success")
+def predict_success(data: CampaignData):
+    model = joblib.load('success_model.joblib')
+    features = [[data.progress, data.days_left, data.backers, data.goal]]
+    prob = model.predict_proba(features)[0][1] * 100
+    return {"probability": round(prob, 2)}
+
+@app.post("/oracle_decision")
+def oracle_decision(data: OracleRequest):
+    model = joblib.load('oracle_model.joblib')
     
-    # Features array for prediction
-    features = [[
-        data.progress, 
-        data.days_left, 
-        data.backers, 
-        data.goal,
-        data.approved_milestones,
-        data.total_milestones,
-        data.creator_contributed
-    ]]
+    proof = data.evidence_url.lower()
     
-    prediction = model.predict(features)[0]
-    probability = model.predict_proba(features)[0][1] * 100
+    # ── DETERMINISTIC PRE-CHECKS ──
+    if len(proof) < 15:
+        return {
+            "decision": "REJECT",
+            "trust_score": 0,
+            "signature": "",
+            "evidence_hash": "0x" + "0" * 64,
+            "reason": "Proof is too short. Please provide at least 15 characters."
+        }
     
-    # Calculate a "Trust Score" based on milestone completion
-    trust_score = 0
-    if data.total_milestones > 0:
-        trust_score = int((data.approved_milestones / data.total_milestones) * 100)
+    valid_keywords = ["install", "test", "water", "quality", "passed", "completed", "finished", "school", "unit", "filter", "safety", "check", "build", "purchase"]
+    matches = sum(1 for word in valid_keywords if word in proof)
+    if matches < 2:
+        return {
+            "decision": "REJECT",
+            "trust_score": 15,
+            "signature": "",
+            "evidence_hash": "0x" + "0" * 64,
+            "reason": "Proof text does not match milestone requirements."
+        }
     
-    return {
-        "success": bool(prediction),
-        "probability": round(probability, 2),
-        "trust_score": trust_score
-    }
+    # ── DYNAMIC TRUST SCORE (Random Forest) ──
+    features = [[data.milestone_id, 5, data.prev_trust_score]]
+    decision = model.predict(features)[0]
+    trust_score = model.predict_proba(features)[0][1] * 100
+    
+    # ── FINAL DECISION & SIGNING ──
+    if decision == 1 and trust_score > 40:
+        evidence_hash_hex = hashlib.sha256(data.evidence_url.encode()).hexdigest()
+        evidence_hash_bytes32 = "0x" + evidence_hash_hex
+        message_text = f"APPROVE:{data.campaign_id}:{data.milestone_id}:{evidence_hash_hex}"
+        signed_message = Account.sign_message(encode_defunct(text=message_text), private_key=ORACLE_PRIVATE_KEY)
+        
+        return {
+            "decision": "APPROVE",
+            "trust_score": round(trust_score, 2),
+            "signature": "0x" + signed_message.signature.hex(),
+            "evidence_hash": evidence_hash_bytes32,
+            "reason": "AI verified proof. Signing Escrow Release."
+        }
+    else:
+        return {
+            "decision": "REJECT",
+            "trust_score": round(max(0, trust_score - 20), 2),
+            "signature": "",
+            "evidence_hash": "0x" + "0" * 64,
+            "reason": "AI Trust score too low based on campaign history."
+        }
