@@ -62,7 +62,7 @@ print("Both models trained and saved!")
 # 2. SET UP FASTAPI & ORACLE KEYS
 # ==========================================
 app = FastAPI()
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=["https://fund-chain-ai.vercel.app"], allow_methods=["*"], allow_headers=["*"])
 
 # Load Oracle credentials securely from .env
 load_dotenv(Path(__file__).resolve().parent / ".env")
