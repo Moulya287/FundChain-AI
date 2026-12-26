@@ -81,7 +81,7 @@ function AIInsights({ campaigns }: AIInsightsProps) {
 
       // 3. Send data to Python AI (Model A: Success Prediction)
       // 🔥 FIX: The endpoint is /predict_success, not /predict
-      const response = await fetch("http://localhost:8000/predict_success", {
+const response = await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:8000"}/predict_success`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

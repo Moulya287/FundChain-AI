@@ -1,0 +1,10 @@
+pandas
+numpy
+scikit-learn
+fastapi
+pydantic
+joblib
+python-dotenv
+eth-account
+web3
+uvicorn[standard]

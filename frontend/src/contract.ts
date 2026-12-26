@@ -8,24 +8,23 @@ import {
 
 // Deployed FundChain contract address
 export const CONTRACT_ADDRESS =
-  "0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0" as const;
+  "0xb896626ece93fe5492e114a6863f505b4fdc3ec5" as const;
 
 // Local Hardhat blockchain
 export const CHAIN: Chain = {
-  id: 31337,
-  name: "FundChain Local",
+  id: 11155111,
+  name: "Ethereum Sepolia",
   nativeCurrency: {
-    name: "Ether",
+    name: "Sepolia Ether",
     symbol: "ETH",
     decimals: 18,
   },
   rpcUrls: {
     default: {
-      http: ["http://127.0.0.1:8545"],
+      http: ["https://ethereum-sepolia-rpc.publicnode.com"],
     },
   },
 };
-
 // FundChain Smart Contract ABI
 export const CONTRACT_ABI = [
   {
@@ -140,7 +139,7 @@ export const CONTRACT_ABI = [
 // Public client for reading blockchain data
 export const publicClient = createPublicClient({
   chain: CHAIN,
-  transport: http("http://127.0.0.1:8545", {
+transport: http("https://ethereum-sepolia-rpc.publicnode.com", {
     fetchFn: async (url, options) => {
       if (typeof options?.body === "string") {
         const body = JSON.parse(options.body);

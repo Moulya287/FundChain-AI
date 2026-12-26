@@ -192,11 +192,11 @@ const data = await publicClient.readContract({
       const [address] = await walletClient.requestAddresses();
       const chainId = await walletClient.getChainId();
 
-      if (chainId !== 31337) {
-        throw new Error(
-          "Please switch MetaMask to FundChain Local (Chain ID 31337)."
-        );
-      }
+if (chainId !== 11155111) {
+  throw new Error(
+    "Please switch MetaMask to Ethereum Sepolia (Chain ID 11155111)."
+  );
+}
 
       setWalletAddress(address);
       setMessage("Wallet connected successfully!");

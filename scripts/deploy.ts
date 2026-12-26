@@ -1,13 +1,14 @@
+
 import { network } from "hardhat";
 
 async function main() {
-  console.log("Connecting to local Hardhat network...");
-  const { viem } = await network.create();
+  console.log("Connecting to Sepolia network...");
 
-  // 🔥 THE AI ORACLE ADDRESS (Hardhat Account #5)
-  const oracleAddress = "0x9965507d1a55bcc2695c58ba16fb37d819b0a4dc";
+  const { viem } = await network.create("sepolia");
 
-  console.log(`Deploying FundChain contract with Oracle: ${oracleAddress}...`);
+  const oracleAddress = "0x0EA236Cace8d8CFC961c35797282c4c79AD9D6a4";
+
+  console.log(`Deploying FundChain with Oracle: ${oracleAddress}...`);
 
   const fundChain = await viem.deployContract("FundChain", [oracleAddress]);
 

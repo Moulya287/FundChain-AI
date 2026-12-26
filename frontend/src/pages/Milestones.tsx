@@ -207,7 +207,7 @@ function Milestones({
         prevTrustScore = 50.0 + (approvedCount * 20) - ((totalPast - approvedCount) * 10);
       }
 
-      const aiRes = await fetch("http://localhost:8000/oracle_decision", {
+  const aiRes = await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:8000"}/oracle_decision`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

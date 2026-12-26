@@ -1,3 +1,4 @@
+
 import pandas as pd
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
@@ -6,6 +7,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import joblib
 import hashlib
+import os
+from pathlib import Path
+from dotenv import load_dotenv
 from eth_account import Account
 from eth_account.messages import encode_defunct
 from web3 import Web3
@@ -60,8 +64,14 @@ print("Both models trained and saved!")
 app = FastAPI()
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-# 🔥 CRYPTOGRAPHY: Hardhat Account #5 Private Key
-ORACLE_PRIVATE_KEY = "0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba"
+# Load Oracle credentials securely from .env
+load_dotenv(Path(__file__).resolve().parent / ".env")
+
+ORACLE_PRIVATE_KEY = os.getenv("ORACLE_PRIVATE_KEY")
+
+if not ORACLE_PRIVATE_KEY:
+    raise ValueError("ORACLE_PRIVATE_KEY not found in environment")
+
 oracle_account = Account.from_key(ORACLE_PRIVATE_KEY)
 ORACLE_ADDRESS = oracle_account.address
 
@@ -91,9 +101,9 @@ def predict_success(data: CampaignData):
 @app.post("/oracle_decision")
 def oracle_decision(data: OracleRequest):
     model = joblib.load('oracle_model.joblib')
-    
+
     proof = data.evidence_url.lower()
-    
+
     # ── DETERMINISTIC PRE-CHECKS ──
     if len(proof) < 15:
         return {
@@ -103,7 +113,7 @@ def oracle_decision(data: OracleRequest):
             "evidence_hash": "0x" + "0" * 64,
             "reason": "Proof is too short. Please provide at least 15 characters."
         }
-    
+
     valid_keywords = ["install", "test", "water", "quality", "passed", "completed", "finished", "school", "unit", "filter", "safety", "check", "build", "purchase"]
     matches = sum(1 for word in valid_keywords if word in proof)
     if matches < 2:
@@ -114,19 +124,19 @@ def oracle_decision(data: OracleRequest):
             "evidence_hash": "0x" + "0" * 64,
             "reason": "Proof text does not match milestone requirements."
         }
-    
+
     # ── DYNAMIC TRUST SCORE (Random Forest) ──
     features = [[data.milestone_id, 5, data.prev_trust_score]]
     decision = model.predict(features)[0]
     trust_score = model.predict_proba(features)[0][1] * 100
-    
+
     # ── FINAL DECISION & SIGNING ──
     if decision == 1 and trust_score > 40:
         evidence_hash_hex = hashlib.sha256(data.evidence_url.encode()).hexdigest()
         evidence_hash_bytes32 = "0x" + evidence_hash_hex
         message_text = f"APPROVE:{data.campaign_id}:{data.milestone_id}:{evidence_hash_hex}"
         signed_message = Account.sign_message(encode_defunct(text=message_text), private_key=ORACLE_PRIVATE_KEY)
-        
+
         return {
             "decision": "APPROVE",
             "trust_score": round(trust_score, 2),
